@@ -93,9 +93,11 @@ The highest-ranked functions:
 
 ## Setup
 
-Requires Python 3.10+ (developed and tested on 3.14, Linux).
+Developed and tested on Python 3.14 (Linux).
 
 ```bash
+git clone https://github.com/daveshoi7-a11y/anomaly-ai.git
+cd anomaly-ai
 python3 -m venv .venv
 source .venv/bin/activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu   # optional: CPU-only, much smaller
@@ -185,6 +187,8 @@ Restart the session after rebuilding the code index.
 
 - Python only, and only three metrics: complexity, length and comment ratio. It does not
   measure coupling, duplication or test coverage.
+- Single-line docstrings do not count as comments (radon's behaviour), so the comment ratio
+  understates some documented functions.
 - A flag means "look here first", not "this is wrong". There is no labelled ground truth, so
   accuracy has not been measured.
 - About 5% of functions are treated as outliers by design (`contamination`), so even a clean

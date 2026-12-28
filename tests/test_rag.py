@@ -1,6 +1,5 @@
 """Tests for src/build_rag.py and src/rag_retrieval.py (fake embedder, no model download)."""
 
-# בעברית: בדיקות לבניית אינדקס החיפוש ולחיפוש עצמו.
 import re
 import zlib
 from pathlib import Path
@@ -45,7 +44,6 @@ def circle_area(radius):
 '''
 
 
-# "מודל" מזויף ומהיר: הופך מילים למספרים בלי AI אמיתי
 def fake_embedder(texts: list[str], dim: int = 64) -> np.ndarray:
     """Bag-of-words hashing: texts sharing words get similar vectors."""
     out = np.zeros((len(texts), dim))
@@ -56,7 +54,6 @@ def fake_embedder(texts: list[str], dim: int = 64) -> np.ndarray:
     return out / np.where(norms == 0, 1, norms)
 
 
-# פרויקט קטן לדוגמה
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     root = tmp_path / "repo"
@@ -67,7 +64,6 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-# בונה אינדקס ומחזיר כלי חיפוש
 @pytest.fixture
 def searcher(repo: Path, tmp_path: Path) -> CodeSearcher:
     chunks, _ = chunk_repository(repo, [".py"], [])
@@ -76,7 +72,6 @@ def searcher(repo: Path, tmp_path: Path) -> CodeSearcher:
     return CodeSearcher(store, embedder=fake_embedder)
 
 
-# פירוק נכון לפונקציות, מתודות ופונקציות פנימיות
 def test_chunk_source_functions_methods_and_nesting() -> None:
     chunks = chunk_source(SOURCE, "pkg/core.py")
     assert [c.qualname for c in chunks] == [
@@ -93,14 +88,12 @@ def test_chunk_source_functions_methods_and_nesting() -> None:
     assert area.source.startswith("    @functools.cache")  # decorator included
 
 
-# קובץ עם שגיאת תחביר מדולג
 def test_chunk_repository_skips_syntax_errors(repo: Path) -> None:
     chunks, skipped = chunk_repository(repo, [".py"], [])
     assert skipped == ["bad.py"]
     assert len(chunks) == 5
 
 
-# בנייה מחדש מחליפה את האינדקס הישן
 def test_build_index_replaces_existing_collection(repo: Path, tmp_path: Path) -> None:
     chunks, _ = chunk_repository(repo, [".py"], [])
     store = tmp_path / "store"
@@ -108,20 +101,17 @@ def test_build_index_replaces_existing_collection(repo: Path, tmp_path: Path) ->
     assert build_index(chunks[:1], fake_embedder, store) == 1
 
 
-# התוצאה הרלוונטית מופיעה ראשונה
 def test_semantic_search_ranks_relevant_chunk_first(searcher: CodeSearcher) -> None:
     hits = searcher.search("circle radius area", k=2)
     assert hits[0].qualname == "circle_area"
     assert hits[0].score is not None and hits[0].score > hits[1].score
 
 
-# חיפוש בקובץ מסוים בלבד
 def test_search_file_filter(searcher: CodeSearcher) -> None:
     hits = searcher.search("area", k=5, file="pkg/core.py")
     assert hits and all(h.file == "pkg/core.py" for h in hits)
 
 
-# שליפה לפי מיקום ולפי שם
 def test_get_by_location_and_name(searcher: CodeSearcher) -> None:
     hit = searcher.get("pkg/core.py", 13)
     assert hit is not None and hit.qualname == "Shape.area"
@@ -134,13 +124,11 @@ def test_get_by_location_and_name(searcher: CodeSearcher) -> None:
     assert searcher.count() == 5
 
 
-# אין אינדקס: הודעה מועילה
 def test_missing_store_raises_helpful_error(tmp_path: Path) -> None:
     with pytest.raises(VectorStoreUnavailableError, match="build_rag.py"):
         CodeSearcher(tmp_path / "nope")
 
 
-# אין "טבלה" באינדקס: הודעה מועילה
 def test_missing_collection_raises_helpful_error(repo: Path, tmp_path: Path) -> None:
     store = tmp_path / "store"
     build_index([], fake_embedder, store, collection_name="other_name")

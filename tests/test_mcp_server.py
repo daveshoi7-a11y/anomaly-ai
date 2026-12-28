@@ -1,6 +1,5 @@
 """Tests for src/analysis_store.py and src/mcp_server.py (full pipeline on a tiny repo)."""
 
-# בעברית: בדיקות לשרת ה-MCP ולקריאת התוצאות.
 import asyncio
 import json
 from pathlib import Path
@@ -18,7 +17,6 @@ from src.mcp_server import ServerContext, build_server
 from tests.test_rag import fake_embedder
 
 
-# מייצר קוד של פונקציה פשוטה לדוגמה
 def simple_function(i: int) -> str:
     return (
         f"def helper_{i}(values):\n"
@@ -31,7 +29,6 @@ def simple_function(i: int) -> str:
     )
 
 
-# מייצר קוד של פונקציה ענקית ומסובכת לדוגמה
 def monster_function(n_branches: int = 30, name: str = "process_everything") -> str:
     branches = "".join(
         f"    if mode == {i}:\n        out = data + {i}\n    elif mode < {i} and data:\n        out = data - {i}\n"
@@ -40,7 +37,6 @@ def monster_function(n_branches: int = 30, name: str = "process_everything") -> 
     return f"def {name}(mode, data):\n    out = None\n{branches}    return out\n"
 
 
-# מריץ את כל התהליך פעם אחת על פרויקט קטן
 @pytest.fixture(scope="module")
 def pipeline(tmp_path_factory: pytest.TempPathFactory) -> ServerContext:
     """Run extract -> detect -> index on a generated repo; return a server context."""
@@ -68,7 +64,6 @@ def pipeline(tmp_path_factory: pytest.TempPathFactory) -> ServerContext:
     return ServerContext(processed, store, embedder=fake_embedder)
 
 
-# קורא לכלי MCP ומחזיר את התשובה
 def call(ctx: ServerContext, tool: str, args: dict[str, Any] | None = None) -> Any:
     """Call a tool through an in-memory MCP client and return its structured result."""
     async def run() -> Any:
@@ -82,13 +77,11 @@ def call(ctx: ServerContext, tool: str, args: dict[str, Any] | None = None) -> A
 
 # --- AnalysisStore ----------------------------------------------------------
 
-# בלי קבצי תוצאות: שגיאה ברורה
 def test_store_missing_results_raises(tmp_path: Path) -> None:
     with pytest.raises(AnalysisUnavailableError, match="detect_anomalies.py"):
         AnalysisStore.load(tmp_path)
 
 
-# אחוזונים וחיפוש לפי שם עובדים
 def test_store_get_percentiles_and_find(pipeline: ServerContext) -> None:
     store = AnalysisStore.load(pipeline.processed_dir)
     monster = store.get("pkg/engine.py", 1)
@@ -101,7 +94,6 @@ def test_store_get_percentiles_and_find(pipeline: ServerContext) -> None:
 
 # --- MCP tools --------------------------------------------------------------
 
-# כל הכלים קיימים ומסומנים כ"קריאה בלבד"
 def test_tools_are_registered_read_only(pipeline: ServerContext) -> None:
     async def run() -> list[Any]:
         async with Client(build_server(pipeline)) as client:
@@ -115,7 +107,6 @@ def test_tools_are_registered_read_only(pipeline: ServerContext) -> None:
     assert all(t.description for t in tools.values())
 
 
-# סקירה כללית ורשימת חריגים
 def test_overview_and_list_anomalies(pipeline: ServerContext) -> None:
     overview = call(pipeline, "get_analysis_overview")
     assert overview["n_functions_scored"] == 42
@@ -126,7 +117,6 @@ def test_overview_and_list_anomalies(pipeline: ServerContext) -> None:
     assert call(pipeline, "list_anomalies", {"file": "pkg/nope.py"}) == []
 
 
-# פרטי פונקציה כוללים את הקוד שלה
 def test_function_details_with_source(pipeline: ServerContext) -> None:
     details = call(pipeline, "get_function_details",
                    {"file": "pkg/engine.py", "lineno": 1, "max_source_lines": 5})
@@ -135,13 +125,11 @@ def test_function_details_with_source(pipeline: ServerContext) -> None:
     assert details["source_total_lines"] > 5
 
 
-# פונקציה שלא קיימת: הודעה מועילה
 def test_unknown_function_is_a_helpful_error(pipeline: ServerContext) -> None:
     with pytest.raises(RuntimeError, match="find_function"):
         call(pipeline, "get_function_details", {"file": "pkg/engine.py", "lineno": 999})
 
 
-# חיפוש לפי משמעות ופונקציות דומות
 def test_search_and_similar(pipeline: ServerContext) -> None:
     hits = call(pipeline, "search_code", {"query": "values scaled result total", "k": 3})
     assert len(hits) == 3 and all(h["qualname"].startswith("helper_") for h in hits)
@@ -154,7 +142,6 @@ def test_search_and_similar(pipeline: ServerContext) -> None:
     assert all((s["file"], s["lineno"]) != ("pkg/helpers.py", 1) for s in similar)
 
 
-# אפשר לסנן קבצי בדיקות מהתוצאות
 def test_similar_can_exclude_tests(pipeline: ServerContext) -> None:
     args = {"file": "pkg/engine.py", "lineno": 1, "k": 1}
     with_tests = call(pipeline, "find_similar_functions", args)
@@ -163,7 +150,6 @@ def test_similar_can_exclude_tests(pipeline: ServerContext) -> None:
     assert all(s["file"] != "tests/test_helpers.py" for s in without)
 
 
-# ה"תיק" המלא מכיל את כל החלקים
 def test_refactoring_context_bundle(pipeline: ServerContext) -> None:
     ctx = call(pipeline, "get_refactoring_context",
                {"file": "pkg/engine.py", "lineno": 1, "n_examples": 2})
@@ -173,14 +159,12 @@ def test_refactoring_context_bundle(pipeline: ServerContext) -> None:
     assert ctx["source_truncated"] is False  # default limit (1000) sends the whole function
 
 
-# גבולות הקוד מגיעים מ-config.yaml (ברירת מחדל: 1000 שורות)
 def test_context_settings_from_config() -> None:
     assert ContextSettings.from_config({}) == ContextSettings(1000, 3, 60)
     s = ContextSettings.from_config({"refactoring_context": {"source_max_lines": 50}})
     assert (s.source_max_lines, s.n_examples, s.example_max_lines) == (50, 3, 60)
 
 
-# השרת משתמש בגבולות מההגדרות, ומסמן כשהקוד קוצר
 def test_refactoring_context_uses_configured_limits(pipeline: ServerContext) -> None:
     small = ServerContext(
         pipeline.processed_dir, pipeline.store_path, embedder=fake_embedder,
@@ -193,7 +177,6 @@ def test_refactoring_context_uses_configured_limits(pipeline: ServerContext) -> 
     assert all(len(ex["source"].splitlines()) <= 3 for ex in ctx["healthy_similar_functions"])
 
 
-# בלי נתונים: הכלים אומרים מה להריץ
 def test_missing_data_returns_build_hints(tmp_path: Path) -> None:
     empty = ServerContext(tmp_path / "processed", tmp_path / "store", embedder=fake_embedder)
     with pytest.raises(RuntimeError, match="detect_anomalies.py"):
@@ -202,7 +185,6 @@ def test_missing_data_returns_build_hints(tmp_path: Path) -> None:
         call(empty, "search_code", {"query": "anything"})
 
 
-# תבניות השאלה המוכנות קיימות
 def test_prompts_available(pipeline: ServerContext) -> None:
     async def run() -> tuple[list[str], str]:
         async with Client(build_server(pipeline)) as client:

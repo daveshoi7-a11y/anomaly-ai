@@ -1,15 +1,12 @@
 """Assemble per-function context from anomaly results + the code index.
 
-In plain words: for one function, gather everything useful in one place: its
-numbers (and how they rank against all other functions), its code, and similar
-functions that were NOT flagged, as examples of healthier structure. This is the
-briefing used by the dashboard, the MCP tools and the Claude recommendation.
+Collects a function's metrics and percentile ranks, its source, and similar
+functions that were not flagged, as examples of healthier structure.
 
 Shared by the MCP server (tools) and the dashboard / recommender, so both see
 exactly the same view of a function.
 """
 
-# בעברית: אוסף את כל המידע על פונקציה אחת ל"תיק" אחד.
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,18 +15,15 @@ from src.extract_metrics import is_test_file
 from src.rag_retrieval import CodeSearcher, SearchHit
 
 
-# שגיאה: אין פונקציה כזו בתוצאות
 class FunctionNotFoundError(LookupError):
     """No scored function at the requested (file, lineno)."""
 
 
-# כמה מהקוד נכנס ל"תיק" שנשלח ל-Claude (מגיע מ-config.yaml)
 @dataclass
 class ContextSettings:
     """Size limits for the refactoring context (mirrors the ``refactoring_context`` config section).
 
-    In plain words: how much code Claude gets to read. The limits are a safety net
-    against accidentally huge (and costly) requests, not a way to save on normal ones:
+    The limits are a safety net against accidentally huge (and costly) requests, not a way to save on normal ones:
     ``source_max_lines`` is set high enough that real functions arrive whole.
     """
 
@@ -48,7 +42,6 @@ class ContextSettings:
         )
 
 
-# מקצר קוד ארוך למספר שורות מקסימלי
 def truncate_source(source: str, max_lines: int) -> dict[str, Any]:
     """Source cut to ``max_lines`` plus truncation info."""
     lines = source.splitlines()
@@ -59,7 +52,6 @@ def truncate_source(source: str, max_lines: int) -> dict[str, Any]:
     }
 
 
-# תוצאת חיפוש כמילון + האם היא חריגה
 def hit_dict(
     hit: SearchHit, analysis: AnalysisStore | None, max_lines: int | None = None
 ) -> dict[str, Any]:
@@ -74,7 +66,6 @@ def hit_dict(
     return out
 
 
-# מדדים + אחוזונים + קוד של פונקציה אחת
 def function_details(
     analysis: AnalysisStore,
     searcher: CodeSearcher | None,
@@ -99,7 +90,6 @@ def function_details(
     return details
 
 
-# פונקציות דומות (אפשר רק "בריאות" ובלי בדיקות)
 def similar_functions(
     analysis: AnalysisStore | None,
     searcher: CodeSearcher,
@@ -112,7 +102,6 @@ def similar_functions(
 ) -> list[dict[str, Any]]:
     """Functions most similar to ``file:lineno``, optionally only healthy / non-test ones."""
     filtering = only_non_anomalous or exclude_tests
-    # מביאים יותר תוצאות מהנדרש, כי חלק יסוננו
     pool = searcher.similar_to(file, lineno, min(k * 10, 100) if filtering else k)
     if exclude_tests:
         pool = [h for h in pool if not is_test_file(h.file)]
@@ -122,7 +111,6 @@ def similar_functions(
     return results[:k]
 
 
-# ה"תיק" המלא שנשלח ל-Claude ולדשבורד
 def refactoring_context(
     analysis: AnalysisStore,
     searcher: CodeSearcher,

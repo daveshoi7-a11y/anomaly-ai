@@ -1,12 +1,7 @@
 """Feature engineering: extract code metrics from a repository with radon.
 
-In plain words: this is the "measuring tape". It reads every Python file and,
-for every function, records:
-    - complexity: how many different paths the code can take (each if / for /
-      while / and / or adds one). 1 = a straight line; 20+ = hard to follow.
-    - loc / sloc: total lines, and lines that are actual code.
-    - comment_ratio: what share of the lines are comments or docstrings.
-Nothing is judged here; the numbers are handed to detect_anomalies.py.
+Per function: cyclomatic complexity, total and source lines, and the share of
+lines that are comments or multi-line strings.
 
 Produces two tables:
     - functions: one row per function/method (the unit used for anomaly detection)
@@ -16,7 +11,6 @@ Usage:
     python src/extract_metrics.py --path <repo_path>
 """
 
-# בעברית: "סרגל המדידה" - מודד כל פונקציה: מורכבות, שורות ואחוז הערות.
 import argparse
 import ast
 import logging
@@ -37,7 +31,6 @@ from src.config import PROJECT_ROOT, load_config
 
 logger = logging.getLogger(__name__)
 
-# שמות העמודות בטבלאות התוצאה (פונקציות וקבצים)
 FUNCTION_COLUMNS: list[str] = [
     "file", "name", "classname", "is_method", "lineno", "endline",
     "complexity", "loc", "sloc", "comments", "multi", "blank", "comment_ratio",
@@ -57,13 +50,11 @@ class ExtractionResult:
     skipped: list[str] = field(default_factory=list)
 
 
-# איזה חלק מהשורות הן הערות (0 עד 1)
 def comment_ratio(raw: Module) -> float:
     """Share of lines that are comments or multi-line strings (radon's "(C + M) % L")."""
     return (raw.comments + raw.multi) / raw.loc if raw.loc else 0.0
 
 
-# האם זה קובץ בדיקות? (כדי לדלג עליו)
 def is_test_file(path: str) -> bool:
     """True for files under a tests/test directory or named test_*.py / *_test.py."""
     parts = Path(path).parts
@@ -75,7 +66,6 @@ def is_test_file(path: str) -> bool:
     )
 
 
-# מוצא את כל קבצי הפייתון, בלי התיקיות שהוחרגו
 def find_source_files(
     root: Path, extensions: list[str], exclude_dirs: list[str], exclude_tests: bool = False
 ) -> list[Path]:
@@ -91,7 +81,6 @@ def find_source_files(
     )
 
 
-# מוצא את השורה האחרונה המדויקת של כל פונקציה
 def _function_end_lines(tree: ast.Module) -> dict[int, int]:
     """Map each function's ``def`` line to its true last line.
 
@@ -105,7 +94,6 @@ def _function_end_lines(tree: ast.Module) -> dict[int, int]:
     }
 
 
-# סופר שורות קוד / הערות / ריקות בפונקציה אחת
 def _segment_raw(lines: list[str], lineno: int, endline: int) -> Module | None:
     """Run raw metrics on one function's source lines; None if it can't be tokenized.
 
@@ -117,22 +105,18 @@ def _segment_raw(lines: list[str], lineno: int, endline: int) -> Module | None:
         return None
 
 
-# מודד קובץ אחד: שורה לכל פונקציה + שורה לקובץ כולו
 def analyze_source(source: str, rel_path: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Compute function-level rows and the file-level row for one source file.
 
     Raises:
         SyntaxError: If the source is not valid Python.
     """
-    # radon reads the code and reports every function with its complexity.
-    # Python's own parser (ast) gives the exact last line of each function.
     end_lines = _function_end_lines(ast.parse(source))
     blocks = [b for b in cc_visit(source) if not hasattr(b, "methods")]  # drop Class rows
     lines = source.splitlines()
 
     function_rows: list[dict[str, Any]] = []
     for block in blocks:
-        # Cut out just this function's lines and count code / comment / blank lines.
         endline = end_lines.get(block.lineno, block.endline)
         raw = _segment_raw(lines, block.lineno, endline)
         if raw is None:
@@ -153,7 +137,6 @@ def analyze_source(source: str, rel_path: str) -> tuple[list[dict[str, Any]], di
             "comment_ratio": comment_ratio(raw) if raw else None,
         })
 
-    # מדדים לקובץ כולו (ממוצע ומקסימום מורכבות ועוד)
     file_raw = analyze(source)
     complexities = [b.complexity for b in blocks]
     file_row: dict[str, Any] = {
@@ -173,7 +156,6 @@ def analyze_source(source: str, rel_path: str) -> tuple[list[dict[str, Any]], di
     return function_rows, file_row
 
 
-# עובר על כל הקבצים ובונה את שתי הטבלאות
 def extract_metrics(
     root: Path, extensions: list[str], exclude_dirs: list[str], exclude_tests: bool = False
 ) -> ExtractionResult:
@@ -187,7 +169,6 @@ def extract_metrics(
         source = path.read_text(encoding="utf-8", errors="replace")
         try:
             funcs, file_row = analyze_source(source, rel_path)
-        # קובץ עם שגיאת תחביר - מדלגים עליו וממשיכים
         except SyntaxError as e:
             logger.warning("Skipping %s (syntax error: %s)", rel_path, e.msg)
             skipped.append(rel_path)
@@ -214,7 +195,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-# נקודת הכניסה: מודד ושומר את התוצאות לקבצי CSV
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Returns a process exit code."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -236,7 +216,6 @@ def main(argv: list[str] | None = None) -> int:
 
     output_dir: Path = args.output_dir or PROJECT_ROOT / config["paths"]["processed_data"]
     output_dir.mkdir(parents=True, exist_ok=True)
-    # שמירת התוצאות בתיקייה data/processed
     result.functions.to_csv(output_dir / "function_metrics.csv", index=False)
     result.files.to_csv(output_dir / "file_metrics.csv", index=False)
 

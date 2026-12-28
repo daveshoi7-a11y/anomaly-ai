@@ -5,12 +5,10 @@ from typing import Any
 
 import yaml
 
-# תיקיית הפרויקט הראשית ומיקום קובץ ההגדרות
 PROJECT_ROOT: Path = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH: Path = PROJECT_ROOT / "configs" / "config.yaml"
 
 
-# קורא את config.yaml ומחזיר מילון של הגדרות
 def load_config(path: Path | None = None) -> dict[str, Any]:
     """Read the YAML config file and return it as a dictionary.
 

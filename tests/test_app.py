@@ -1,6 +1,5 @@
 """Smoke tests for the Streamlit dashboard (app.py) using Streamlit's AppTest."""
 
-# בעברית: בדיקות לדשבורד - שהעמוד נטען בלי שגיאות.
 import json
 from pathlib import Path
 
@@ -18,7 +17,6 @@ from tests.test_rag import fake_embedder
 APP = str(PROJECT_ROOT / "app.py")
 
 
-# יוצר קובץ הגדרות זמני לבדיקה
 def write_config(tmp_path: Path, processed: Path, vector_store: Path) -> Path:
     config = yaml.safe_load((PROJECT_ROOT / "configs" / "config.yaml").read_text())
     config["paths"]["processed_data"] = str(processed)  # absolute paths override PROJECT_ROOT
@@ -28,7 +26,6 @@ def write_config(tmp_path: Path, processed: Path, vector_store: Path) -> Path:
     return path
 
 
-# מכין נתוני דמה ותיקייה זמנית לדשבורד
 @pytest.fixture
 def app_config(tmp_path: Path) -> Path:
     repo = tmp_path / "repo" / "pkg"
@@ -51,7 +48,6 @@ def app_config(tmp_path: Path) -> Path:
     return write_config(tmp_path, processed, vector_store)
 
 
-# מריץ את הדשבורד בתוך הבדיקה
 def run_app(config: Path, monkeypatch: pytest.MonkeyPatch) -> AppTest:
     monkeypatch.setenv("ANOMALY_AI_CONFIG", str(config))
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
@@ -60,7 +56,6 @@ def run_app(config: Path, monkeypatch: pytest.MonkeyPatch) -> AppTest:
     return at
 
 
-# בודק שכל ארבע הלשוניות מוצגות
 def test_dashboard_renders_all_tabs(app_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     at = run_app(app_config, monkeypatch)
     assert not at.exception
@@ -72,7 +67,6 @@ def test_dashboard_renders_all_tabs(app_config: Path, monkeypatch: pytest.Monkey
     assert any(b.label.startswith("Ask Claude") for b in at.button)
 
 
-# בלי נתונים: מוצגות הוראות הפעלה במקום שגיאה
 def test_dashboard_without_data_shows_instructions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

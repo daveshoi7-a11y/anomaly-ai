@@ -1,6 +1,5 @@
 """Tests for src/recommender.py with a fake Anthropic client (no network)."""
 
-# בעברית: בדיקות להמלצות של Claude, עם לקוח מזויף (בלי אינטרנט).
 from types import SimpleNamespace
 from typing import Any
 
@@ -29,7 +28,6 @@ CONTEXT: dict[str, Any] = {
 }
 
 
-# תשובה מזויפת שמגיעה בחלקים
 class FakeStream:
     def __init__(self, chunks: list[str], stop_reason: str) -> None:
         self.text_stream = iter(chunks)
@@ -45,7 +43,6 @@ class FakeStream:
         return self._final
 
 
-# לקוח Claude מזויף שזוכר מה נשלח אליו
 class FakeClient:
     def __init__(self, chunks: list[str] | None = None, stop_reason: str = "end_turn",
                  error: Exception | None = None) -> None:
@@ -60,7 +57,6 @@ class FakeClient:
         self.beta = SimpleNamespace(messages=SimpleNamespace(stream=stream))
 
 
-# ההודעה ל-Claude כוללת מדדים, קוד ודוגמאות
 def test_user_message_contains_metrics_source_and_examples() -> None:
     msg = build_user_message(CONTEXT)
     assert "`Engine.run` in `pkg/engine.py`" in msg
@@ -69,7 +65,6 @@ def test_user_message_contains_metrics_source_and_examples() -> None:
     assert "def helper()" in msg
 
 
-# התשובה מגיעה בחלקים עם ההגדרות הנכונות
 def test_streams_text_with_settings_and_fallbacks() -> None:
     client = FakeClient(["## Why", " it was flagged"])
     settings = RecommenderSettings(model="claude-opus-5-5", effort="low", max_tokens=500)
@@ -82,21 +77,18 @@ def test_streams_text_with_settings_and_fallbacks() -> None:
     assert call["betas"] == ["server-side-fallback-2026-07-01"]
 
 
-# סירוב של Claude = שגיאה ברורה
 def test_refusal_raises() -> None:
     client = FakeClient(["partial"], stop_reason="refusal")
     with pytest.raises(RecommendationError, match="declined"):
         list(stream_recommendation(CONTEXT, client=client))  # type: ignore[arg-type]
 
 
-# תשובה שנחתכה מקבלת הערה
 def test_max_tokens_appends_note() -> None:
     client = FakeClient(["text"], stop_reason="max_tokens")
     out = "".join(stream_recommendation(CONTEXT, client=client))  # type: ignore[arg-type]
     assert "cut off" in out
 
 
-# מפתח API שגוי: הודעה ידידותית
 def test_auth_error_becomes_friendly_message() -> None:
     response = httpx2.Response(401, request=httpx2.Request("POST", "https://api.anthropic.com"))
     error = anthropic.AuthenticationError("bad key", response=response, body=None)
@@ -104,7 +96,6 @@ def test_auth_error_becomes_friendly_message() -> None:
         list(stream_recommendation(CONTEXT, client=FakeClient(error=error)))  # type: ignore[arg-type]
 
 
-# ההגדרות נקראות מ-config.yaml
 def test_settings_from_config() -> None:
     s = RecommenderSettings.from_config({"effort": "medium"})
     assert (s.model, s.effort, s.max_tokens) == ("claude-opus-5-5", "medium", 16000)

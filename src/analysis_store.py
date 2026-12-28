@@ -4,7 +4,6 @@ Wraps ``function_anomalies.csv`` and ``anomaly_summary.json`` (written by
 detect_anomalies.py). All public methods return plain JSON-serializable data.
 """
 
-# בעברית: קורא את תוצאות ה-ML מהקבצים ומגיש אותן לדשבורד ול-MCP.
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,7 +11,6 @@ from typing import Any
 
 import pandas as pd
 
-# שמות קבצי התוצאות והעמודות שמחזירים
 ANOMALIES_FILE: str = "function_anomalies.csv"
 SUMMARY_FILE: str = "anomaly_summary.json"
 BUILD_HINT: str = (
@@ -35,7 +33,6 @@ def _records(df: pd.DataFrame) -> list[dict[str, Any]]:
     return json.loads(df.to_json(orient="records", double_precision=4))
 
 
-# מחזיק את טבלת התוצאות ואת הסיכום בזיכרון
 @dataclass
 class AnalysisStore:
     """Anomaly table + model summary, loaded from the processed data directory."""
@@ -43,7 +40,6 @@ class AnalysisStore:
     functions: pd.DataFrame
     summary: dict[str, Any]
 
-    # טוען את הקבצים מהדיסק (שגיאה ברורה אם חסרים)
     @classmethod
     def load(cls, processed_dir: Path) -> "AnalysisStore":
         """Load results from ``processed_dir``.
@@ -61,19 +57,16 @@ class AnalysisStore:
         except (OSError, ValueError, pd.errors.ParserError) as e:
             raise AnalysisUnavailableError(f"Could not read anomaly results: {e}. {BUILD_HINT}") from e
 
-        # בונה שם מלא: "מחלקה.פונקציה"
         classname = functions["classname"].fillna("").astype(str)
         functions["qualname"] = (classname + ".").where(classname != "", "") + functions["name"]
         return cls(functions=functions, summary=summary)
 
-    # מתי הקבצים עודכנו - כדי לדעת מתי לטעון מחדש
     @staticmethod
     def results_mtime(processed_dir: Path) -> float:
         """Latest modification time of the result files (0 if missing); used for reloading."""
         paths = [processed_dir / ANOMALIES_FILE, processed_dir / SUMMARY_FILE]
         return max((p.stat().st_mtime for p in paths if p.is_file()), default=0.0)
 
-    # תמונה כללית: כמה נבדקו, כמה חריגים, ולמה
     def overview(self, top_files: int = 10) -> dict[str, Any]:
         """Headline counts, model settings, cluster profiles and the worst files."""
         s = self.summary
@@ -94,7 +87,6 @@ class AnalysisStore:
             "hotspot_files": self.file_hotspots(top_files),
         }
 
-    # הקבצים עם הכי הרבה פונקציות חריגות
     def file_hotspots(self, limit: int = 10) -> list[dict[str, Any]]:
         """Files ranked by number of anomalous functions, then by worst score."""
         grouped = (
@@ -111,7 +103,6 @@ class AnalysisStore:
         ranked = grouped.sort_values(["n_anomalies", "max_anomaly_score"], ascending=False)
         return _records(ranked.head(limit))
 
-    # רשימת החריגים, מהגרוע ביותר (אפשר לסנן)
     def top_anomalies(
         self, limit: int = 10, file: str | None = None, top_driver: str | None = None
     ) -> list[dict[str, Any]]:
@@ -123,7 +114,6 @@ class AnalysisStore:
             df = df[df["top_driver"] == top_driver]
         return _records(df.sort_values("anomaly_score", ascending=False)[RECORD_COLUMNS].head(limit))
 
-    # כל הפרטים על פונקציה אחת
     def get(self, file: str, lineno: int) -> dict[str, Any] | None:
         """One function's metrics and anomaly results, plus percentile ranks.
 
@@ -135,7 +125,6 @@ class AnalysisStore:
             return None
         record = _records(match[RECORD_COLUMNS])[0]
         row = match.iloc[0]
-        # אחוזון: מכמה אחוז מהפונקציות הערך הזה גבוה יותר
         record["percentiles"] = {
             col: round(float((self.functions[col] < row[col]).mean() * 100), 1)
             for col in PERCENTILE_COLUMNS
@@ -144,7 +133,6 @@ class AnalysisStore:
         record["cluster_profile"] = cluster_profiles.get(int(row["cluster"]))
         return record
 
-    # חיפוש פונקציה לפי שם
     def find(self, name: str, file: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
         """Functions whose name or ``Class.method`` qualname equals ``name``."""
         df = self.functions
@@ -153,7 +141,6 @@ class AnalysisStore:
             df = df[df["file"] == file]
         return _records(df.sort_values("anomaly_score", ascending=False)[RECORD_COLUMNS].head(limit))
 
-    # סטטוס קצר: חריגה או לא (לתוצאות חיפוש)
     def status(self, file: str, lineno: int) -> dict[str, Any] | None:
         """Compact anomaly status for annotating search results (None if not scored)."""
         match = self.functions[(self.functions["file"] == file) & (self.functions["lineno"] == lineno)]

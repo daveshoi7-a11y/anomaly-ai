@@ -1,9 +1,7 @@
 """Streamlit dashboard: explore anomaly results, search code, get AI refactoring advice.
 
-In plain words: Streamlit turns this Python script into a web page. Every time
-you click something, Streamlit re-runs the script from top to bottom and redraws
-the page; the @st.cache_resource functions remember slow things (loaded data,
-the AI model) so they aren't reloaded on every click.
+Streamlit re-runs this script on every interaction, so loaded data and the
+embedding model are kept in ``st.cache_resource``.
 
 Layout: main() at the bottom builds the page -> sidebar() + four tabs
 (overview_tab, map_tab, explorer_tab, search_tab). The "Ask Claude" button lives
@@ -14,7 +12,6 @@ Usage:
 Set ANOMALY_AI_CONFIG to use a config file other than configs/config.yaml.
 """
 
-# בעברית: הדשבורד - אתר שמציג את התוצאות ומאפשר לשאול את Claude.
 import os
 from pathlib import Path
 from typing import Any
@@ -36,10 +33,8 @@ from src.context_builder import (
 from src.rag_retrieval import CodeSearcher, VectorStoreUnavailableError
 from src.recommender import RecommendationError, RecommenderSettings, stream_recommendation
 
-# טוען את מפתח ה-API מהקובץ .env
 load_dotenv(PROJECT_ROOT / ".env")
 
-# צבעים לגרפים (מצב בהיר וכהה)
 # Reference palette slots 1-2 (blue, orange), validated all-pairs in both modes.
 SERIES = {
     "light": {"Normal": "#2a78d6", "Flagged": "#eb6834"},
@@ -48,7 +43,6 @@ SERIES = {
 # Label ink (text-secondary tokens): values never wear the series color.
 TEXT_SECONDARY = {"light": "#52514e", "dark": "#c3c2b7"}
 FLAG_LABEL = "⚠ Flagged"
-# הוראות שמוצגות אם עוד לא הריצו את הניתוח
 PIPELINE_HINT = """\
 ```bash
 python src/extract_metrics.py --path <repo_path>
@@ -59,7 +53,6 @@ python src/build_rag.py --source <repo_path>
 
 # --- Data loading -----------------------------------------------------------
 
-# טעינת נתונים; נשמרים בזיכרון כדי לא לטעון בכל לחיצה
 @st.cache_resource
 def _load_config(path: str | None) -> dict[str, Any]:
     return load_config(Path(path) if path else None)
@@ -78,7 +71,6 @@ def _load_analysis(path: str, mtime: float) -> AnalysisStore:  # mtime busts the
     return AnalysisStore.load(Path(path))
 
 
-# תוצאות ה-ML; נטענות מחדש אם הקבצים השתנו
 def get_analysis() -> AnalysisStore:
     """Anomaly results, reloaded automatically when the files change."""
     path = processed_dir()
@@ -93,7 +85,6 @@ def _load_searcher(store_path: str, collection: str, model: str | None) -> CodeS
         return None
 
 
-# אינדקס החיפוש, או None אם עוד לא נבנה
 def get_searcher() -> CodeSearcher | None:
     """Code index, or None if it has not been built."""
     config = get_config()
@@ -105,20 +96,17 @@ def get_searcher() -> CodeSearcher | None:
     )
 
 
-# מצב בהיר או כהה (לבחירת צבעים)
 def theme_mode() -> str:
     theme = getattr(st.context, "theme", None)
     return "dark" if getattr(theme, "type", "light") == "dark" else "light"
 
 
-# טקסט תצוגה לפונקציה: שם · קובץ:שורה
 def fn_label(row: pd.Series | dict[str, Any]) -> str:
     return f"{row['qualname']}  ·  {row['file']}:{row['lineno']}"
 
 
 # --- Charts -----------------------------------------------------------------
 
-# גרף עמודות: כמה פונקציות חריגות בכל קובץ
 def hotspot_chart(hotspots: list[dict[str, Any]]) -> alt.Chart:
     """Horizontal bars: flagged functions per file (single series, direct labels)."""
     df = pd.DataFrame(hotspots)
@@ -139,7 +127,6 @@ def hotspot_chart(hotspots: list[dict[str, Any]]) -> alt.Chart:
     return (bars + labels).properties(height=max(120, 26 * len(df)))
 
 
-# "מפה": כל נקודה היא פונקציה, החריגות בכתום
 def anomaly_map(df: pd.DataFrame) -> alt.Chart:
     """PCA scatter, flagged functions in orange diamonds (color + shape)."""
     palette = SERIES[theme_mode()]
@@ -180,7 +167,6 @@ def anomaly_map(df: pd.DataFrame) -> alt.Chart:
 
 # --- Tabs -------------------------------------------------------------------
 
-# לשונית "סקירה": מספרים כלליים, קבצים בעייתיים וקבוצות
 def overview_tab(analysis: AnalysisStore) -> None:
     ov = analysis.overview(top_files=15)
     flagged = analysis.functions[analysis.functions["is_anomaly"]]
@@ -222,7 +208,6 @@ def overview_tab(analysis: AnalysisStore) -> None:
         )
 
 
-# לשונית "מפה": גרף הפיזור של PCA
 def map_tab(analysis: AnalysisStore) -> None:
     st.caption(
         "Each dot is a function, placed by PCA so similar metric profiles sit together. "
@@ -237,7 +222,6 @@ def map_tab(analysis: AnalysisStore) -> None:
         )
 
 
-# לשונית "סייר": טבלה עם סינון; לחיצה על שורה מציגה פרטים
 def explorer_tab(analysis: AnalysisStore, searcher: CodeSearcher | None) -> None:
     df = analysis.functions
     f1, f2, f3 = st.columns([1, 2, 1])
@@ -271,7 +255,6 @@ def explorer_tab(analysis: AnalysisStore, searcher: CodeSearcher | None) -> None
             "anomaly_score": st.column_config.NumberColumn("Score", format="%.3f"),
         },
     )
-    # איזו שורה נבחרה? אם אף אחת - מציגים את הראשונה
     rows = event.selection.rows if event and event.selection else []
     row = view.iloc[rows[0] if rows else 0]
     if not rows:
@@ -279,7 +262,6 @@ def explorer_tab(analysis: AnalysisStore, searcher: CodeSearcher | None) -> None
     function_panel(analysis, searcher, row["file"], int(row["lineno"]))
 
 
-# פאנל לפונקציה אחת: מדדים, קוד, דוגמאות והמלצה
 def function_panel(
     analysis: AnalysisStore, searcher: CodeSearcher | None, file: str, lineno: int
 ) -> None:
@@ -303,7 +285,6 @@ def function_panel(
     st.subheader(f"`{ctx['qualname']}`")
     st.caption(f"{ctx['file']} · lines {ctx['lineno']}–{ctx['endline']} · {status}")
 
-    # ארבעה מדדים, כל אחד עם "גבוה מ-X% מהפונקציות"
     pct = ctx["percentiles"]
     m = st.columns(4)
     m[0].metric("Complexity", ctx["complexity"],
@@ -342,7 +323,6 @@ def function_panel(
     recommendation_section(ctx)
 
 
-# כפתור "Ask Claude" והצגת ההמלצה בזמן אמת
 def recommendation_section(ctx: dict[str, Any]) -> None:
     # Answers are remembered per function for this browser session, so clicking
     # elsewhere doesn't throw away (or pay again for) a recommendation.
@@ -361,7 +341,6 @@ def recommendation_section(ctx: dict[str, Any]) -> None:
         return
 
     try:
-        # התשובה מופיעה על המסך תוך כדי כתיבה
         text = st.write_stream(stream_recommendation(ctx, settings))
     except RecommendationError as e:
         st.error(str(e))
@@ -369,7 +348,6 @@ def recommendation_section(ctx: dict[str, Any]) -> None:
     cache[key] = text if isinstance(text, str) else "".join(map(str, text))
 
 
-# לשונית "חיפוש": חיפוש קוד לפי תיאור במילים
 def search_tab(analysis: AnalysisStore, searcher: CodeSearcher | None) -> None:
     if searcher is None:
         st.warning("Code index not built yet.\n\n" + PIPELINE_HINT)
@@ -390,7 +368,6 @@ def search_tab(analysis: AnalysisStore, searcher: CodeSearcher | None) -> None:
 
 # --- Page -------------------------------------------------------------------
 
-# סרגל צד: מצב הנתונים והאם יש מפתח API
 def sidebar(analysis: AnalysisStore | None, searcher: CodeSearcher | None) -> None:
     with st.sidebar:
         st.header("Data")
@@ -411,7 +388,6 @@ def sidebar(analysis: AnalysisStore | None, searcher: CodeSearcher | None) -> No
                    "No ANTHROPIC_API_KEY set. Add it to `.env` to enable AI recommendations.")
 
 
-# בונה את העמוד: כותרת, סרגל צד וארבע לשוניות
 def main() -> None:
     st.set_page_config(page_title="Code Anomaly Analysis", page_icon="🔍", layout="wide")
     st.title("Code Anomaly Analysis")
@@ -438,5 +414,4 @@ def main() -> None:
         search_tab(analysis, searcher)
 
 
-# Streamlit מריץ את הקובץ מההתחלה בכל לחיצה
 main()

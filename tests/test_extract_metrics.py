@@ -1,6 +1,5 @@
 """Tests for src/extract_metrics.py."""
 
-# בעברית: בדיקות לשלב המדידה (radon).
 from pathlib import Path
 
 import pandas as pd
@@ -33,7 +32,6 @@ class Shape:
 '''
 
 
-# יוצר פרויקט קטן לדוגמה בתיקייה זמנית
 @pytest.fixture
 def sample_repo(tmp_path: Path) -> Path:
     (tmp_path / "pkg").mkdir()
@@ -46,7 +44,6 @@ def sample_repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-# מזהה נכון קבצי בדיקות
 def test_is_test_file() -> None:
     assert is_test_file("tests/test_x.py")
     assert is_test_file("pkg/tests/helpers.py")
@@ -56,7 +53,6 @@ def test_is_test_file() -> None:
     assert not is_test_file("pkg/contest.py")
 
 
-# אפשר לדלג על קבצי בדיקות
 def test_find_source_files_can_exclude_tests(tmp_path: Path) -> None:
     for rel in ["pkg/core.py", "pkg/test_core.py", "tests/helpers.py"]:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -67,14 +63,12 @@ def test_find_source_files_can_exclude_tests(tmp_path: Path) -> None:
     assert len(find_source_files(tmp_path, [".py"], [])) == 3
 
 
-# רק קבצי .py, בלי תיקיות שהוחרגו
 def test_find_source_files_filters_extension_and_excluded_dirs(sample_repo: Path) -> None:
     files = [p.relative_to(sample_repo).as_posix()
              for p in find_source_files(sample_repo, [".py"], ["venv"])]
     assert files == ["broken.py", "pkg/complex.py", "pkg/simple.py"]
 
 
-# המדדים של כל פונקציה נכונים
 def test_function_metrics(sample_repo: Path) -> None:
     result = extract_metrics(sample_repo, [".py"], ["venv"])
     funcs = result.functions.set_index("name")
@@ -90,7 +84,6 @@ def test_function_metrics(sample_repo: Path) -> None:
     assert funcs.loc["add", "comment_ratio"] == 0.0
 
 
-# מקרים מסובכים: סוף פונקציה על כמה שורות
 def test_multiline_final_statement_and_flush_left_string(tmp_path: Path) -> None:
     # radon's own endline would stop at line 4; the string's column-0 lines broke dedent.
     (tmp_path / "m.py").write_text(
@@ -110,7 +103,6 @@ def test_multiline_final_statement_and_flush_left_string(tmp_path: Path) -> None
     assert pd.notna(row["sloc"])
 
 
-# המדדים ברמת הקובץ נכונים
 def test_file_metrics(sample_repo: Path) -> None:
     result = extract_metrics(sample_repo, [".py"], ["venv"])
     files = result.files.set_index("file")
@@ -124,13 +116,11 @@ def test_file_metrics(sample_repo: Path) -> None:
     assert 0 <= row["maintainability_index"] <= 100
 
 
-# קובץ עם שגיאת תחביר מדולג
 def test_syntax_errors_are_skipped(sample_repo: Path) -> None:
     result = extract_metrics(sample_repo, [".py"], ["venv"])
     assert result.skipped == ["broken.py"]
 
 
-# הרצה משורת הפקודה יוצרת קבצי CSV
 def test_cli_writes_csvs(sample_repo: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
     assert main(["--path", str(sample_repo), "--output-dir", str(out)]) == 0
@@ -138,6 +128,5 @@ def test_cli_writes_csvs(sample_repo: Path, tmp_path: Path) -> None:
     assert len(pd.read_csv(out / "file_metrics.csv")) == 2
 
 
-# תיקייה שלא קיימת: שגיאה ברורה
 def test_cli_rejects_missing_path(tmp_path: Path) -> None:
     assert main(["--path", str(tmp_path / "nope")]) == 1

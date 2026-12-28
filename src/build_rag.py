@@ -1,15 +1,5 @@
 """RAG indexing: chunk a repository into functions, embed them, store in ChromaDB.
 
-In plain words: this builds a searchable "memory" of the code, like the index at
-the back of a book, but by meaning instead of exact words.
-    1. Chunk: cut the code into pieces, one per function.
-    2. Embed: an AI model turns each piece into a list of 384 numbers (a
-       "meaning fingerprint"). Code that does similar things gets similar numbers.
-    3. Store: save the fingerprints in ChromaDB, a database that can quickly find
-       the fingerprints closest to a question's fingerprint.
-RAG ("retrieval-augmented generation") = look up the relevant code first, then
-give it to the AI, so its advice is based on the real project.
-
 One chunk per function or method (nested functions stay inside their parent).
 Chunk ids are ``<file>::<lineno>`` where ``lineno`` is the ``def`` line, the
 same key as ``function_metrics.csv`` / ``function_anomalies.csv`` rows.
@@ -18,7 +8,6 @@ Usage:
     python src/build_rag.py --source <repo_path>
 """
 
-# בעברית: בונה "אינדקס חיפוש" של הקוד לפי משמעות (RAG).
 import argparse
 import ast
 import logging
@@ -40,12 +29,10 @@ from src.extract_metrics import find_source_files
 
 logger = logging.getLogger(__name__)
 
-# שם ה"טבלה" ב-ChromaDB ותת-התיקייה שבה היא נשמרת
 DEFAULT_COLLECTION: str = "code_chunks"
 CHROMA_SUBDIR: str = "chroma"
 
 
-# "חתיכה" אחת = פונקציה אחת עם הקוד והמיקום שלה
 @dataclass
 class CodeChunk:
     """One function or method with its source text and location."""
@@ -62,12 +49,10 @@ class CodeChunk:
     def chunk_id(self) -> str:
         return chunk_id(self.file, self.lineno)
 
-    # הטקסט שהמודל קורא: שם קובץ ופונקציה + הקוד
     def embedding_text(self) -> str:
         """Text to embed: a location header gives the model file/class context."""
         return f"# {self.file} :: {self.qualname}\n{self.source}"
 
-    # פרטי המיקום שנשמרים לצד הקוד
     def metadata(self) -> dict[str, Any]:
         return {
             "file": self.file,
@@ -79,13 +64,11 @@ class CodeChunk:
         }
 
 
-# מזהה ייחודי "קובץ::שורה" (זהה לטבלת החריגות)
 def chunk_id(file: str, lineno: int) -> str:
     """Stable chunk key shared with the metric tables."""
     return f"{file}::{lineno}"
 
 
-# מפרק קובץ אחד לפונקציות
 def chunk_source(source: str, rel_path: str) -> list[CodeChunk]:
     """Split one Python file into function/method chunks.
 
@@ -98,7 +81,6 @@ def chunk_source(source: str, rel_path: str) -> list[CodeChunk]:
     lines = source.splitlines()
     chunks: list[CodeChunk] = []
 
-    # עובר על הקוד ונכנס גם לתוך מחלקות
     def visit(nodes: Iterable[ast.AST], class_path: list[str]) -> None:
         for node in nodes:
             if isinstance(node, ast.ClassDef):
@@ -123,7 +105,6 @@ def chunk_source(source: str, rel_path: str) -> list[CodeChunk]:
     return chunks
 
 
-# מפרק את כל הקבצים בפרויקט
 def chunk_repository(
     root: Path, extensions: list[str], exclude_dirs: list[str], exclude_tests: bool = False
 ) -> tuple[list[CodeChunk], list[str]]:
@@ -145,7 +126,6 @@ def chunk_repository(
     return chunks, skipped
 
 
-# הופך כל פונקציה ל"טביעת אצבע" ושומר ב-ChromaDB
 def build_index(
     chunks: list[CodeChunk],
     embedder: Embedder,
@@ -160,8 +140,6 @@ def build_index(
     Returns:
         Number of chunks stored.
     """
-    # Start from an empty collection (ChromaDB's word for a table) each time.
-    # "cosine" = compare fingerprints by the angle between them, i.e. by meaning.
     store_path.mkdir(parents=True, exist_ok=True)
     client = chromadb.PersistentClient(path=str(store_path))
     if collection_name in {c.name for c in client.list_collections()}:
@@ -177,13 +155,9 @@ def build_index(
 
     # Duplicate ids are impossible within a file (one def per line) but guard anyway.
     unique = list({c.chunk_id: c for c in chunks}.values())
-    # The slow part: the AI model reads every function and produces its fingerprint.
     embeddings = embedder([c.embedding_text() for c in unique])
 
-    # Save fingerprint + original code + location (file, line) for each function.
-    # The id "<file>::<line>" matches the anomaly table, so the two can be joined.
-
-    # שומרים בקבוצות, כי יש מגבלה לכמות בכל פעם
+    # ChromaDB limits how many items one add() call accepts.
     batch = client.get_max_batch_size()
     for start in range(0, len(unique), batch):
         part = unique[start:start + batch]
@@ -208,7 +182,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-# נקודת הכניסה: מפרק, מחשב טביעות אצבע ושומר
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Returns a process exit code."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")

@@ -1,18 +1,11 @@
 """Refactoring recommendations from Claude, grounded in the refactoring context.
 
-In plain words: we package up everything we know about one flagged function
-(its numbers, its code, and a few healthier look-alikes from the same project),
-send it to Claude with instructions on what kind of review to write, and pass
-Claude's answer back piece by piece as it is written ("streaming"), so the
-dashboard can show it appearing live instead of waiting for the whole text.
-
 Takes the dict built by :func:`src.context_builder.refactoring_context` and
 streams back a Markdown refactoring plan. Credentials come from the usual
 Anthropic sources (``ANTHROPIC_API_KEY`` / ``.env``, or an ``ant auth login``
 profile).
 """
 
-# בעברית: שולח פונקציה חריגה ל-Claude ומקבל המלצת שיפור.
 import json
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -20,12 +13,9 @@ from typing import Any
 
 import anthropic
 
-# המודל של Claude, והגדרת גיבוי למקרה של סירוב
 DEFAULT_MODEL: str = "claude-opus-5-5"
 FALLBACK_BETA: str = "server-side-fallback-2026-07-01"
 
-# ההוראות ל-Claude: מה לכתוב ובאיזה מבנה
-# The standing instructions for Claude: its role and the exact sections to write.
 SYSTEM_PROMPT: str = """\
 You are a senior software engineer reviewing one function that an anomaly
 detector flagged as a refactoring candidate. You receive its metrics (with
@@ -50,12 +40,10 @@ you could not see instead of guessing. Do not rewrite the whole function.
 """
 
 
-# שגיאה ברורה אם לא התקבלה המלצה
 class RecommendationError(RuntimeError):
     """The recommendation could not be produced (credentials, API error, refusal)."""
 
 
-# הגדרות: איזה מודל, כמה "לחשוב", אורך תשובה
 @dataclass
 class RecommenderSettings:
     """Mirrors the ``recommender`` config section."""
@@ -73,12 +61,10 @@ class RecommenderSettings:
         )
 
 
-# בונה את ההודעה ל-Claude: מדדים, קוד ודוגמאות
 def build_user_message(context: dict[str, Any]) -> str:
     """Render the refactoring context as the user turn.
 
-    This is the "briefing" Claude reads: metrics as JSON, then the source code,
-    then the healthy similar functions it can use as examples.
+    Metrics as JSON, then the source, then the healthy similar functions.
     """
     metrics = {
         k: context.get(k)
@@ -94,7 +80,6 @@ def build_user_message(context: dict[str, Any]) -> str:
     note = f" (truncated: first lines of {context.get('source_total_lines')})" if truncated else ""
     parts.append(f"### Source{note}\n```python\n{context.get('source') or '(source unavailable)'}\n```")
 
-    # דוגמאות לפונקציות דומות ו"בריאות"
     examples = context.get("healthy_similar_functions") or []
     if examples:
         parts.append("### Similar functions that were not flagged")
@@ -108,7 +93,6 @@ def build_user_message(context: dict[str, Any]) -> str:
     return "\n\n".join(parts)
 
 
-# שולח ל-Claude ומחזיר את התשובה חלק אחרי חלק
 def stream_recommendation(
     context: dict[str, Any],
     settings: RecommenderSettings | None = None,
@@ -124,10 +108,7 @@ def stream_recommendation(
     """
     settings = settings or RecommenderSettings()
     try:
-        # Anthropic() finds the API key by itself (ANTHROPIC_API_KEY from .env).
         client = client or anthropic.Anthropic()
-        # effort = how hard Claude thinks (low..max). fallbacks="default" means: if
-        # this model declines, Anthropic automatically retries on a backup model.
         with client.beta.messages.stream(
             model=settings.model,
             max_tokens=settings.max_tokens,
@@ -155,7 +136,6 @@ def stream_recommendation(
             f"{e}. Set ANTHROPIC_API_KEY in .env (or run `ant auth login`)."
         ) from e
 
-    # בודקים איך התשובה הסתיימה (סירוב או חיתוך)
     if final.stop_reason == "refusal":
         raise RecommendationError("Claude declined to review this function.")
     if final.stop_reason == "max_tokens":

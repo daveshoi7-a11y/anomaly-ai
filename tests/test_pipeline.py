@@ -1,6 +1,5 @@
 """Tests for src/pipeline.py (all three steps, fake embedder)."""
 
-# בעברית: בדיקות ל"כפתור האחד" שמריץ את כל השלבים.
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +14,6 @@ from tests.test_mcp_server import monster_function, simple_function
 from tests.test_rag import fake_embedder
 
 
-# פרויקט קטן + מודל AI מזויף (מהיר, בלי הורדה)
 @pytest.fixture
 def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
     repo = tmp_path / "repo"
@@ -33,7 +31,6 @@ def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, 
     return repo, config_path, tmp_path
 
 
-# כל שלושת השלבים רצים ויוצרים תוצאות
 def test_pipeline_runs_all_steps(setup: tuple[Path, Path, Path]) -> None:
     repo, config_path, tmp_path = setup
     assert pipeline.main(["--path", str(repo), "--config", str(config_path)]) == 0
@@ -44,7 +41,6 @@ def test_pipeline_runs_all_steps(setup: tuple[Path, Path, Path]) -> None:
     assert searcher.count() == 21
 
 
-# אפשר לדלג על בניית האינדקס
 def test_pipeline_skip_index(setup: tuple[Path, Path, Path]) -> None:
     repo, config_path, tmp_path = setup
     assert pipeline.main(["--path", str(repo), "--config", str(config_path), "--skip-index"]) == 0
@@ -52,7 +48,6 @@ def test_pipeline_skip_index(setup: tuple[Path, Path, Path]) -> None:
     assert not (tmp_path / "vs").exists()
 
 
-# אם שלב נכשל - עוצרים
 def test_pipeline_stops_on_failure(setup: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
     repo, config_path, _ = setup
     calls: list[str] = []
@@ -67,6 +62,5 @@ def test_pipeline_stops_on_failure(setup: tuple[Path, Path, Path], monkeypatch: 
     assert calls == ["detect"]
 
 
-# תיקייה שלא קיימת: שגיאה ברורה
 def test_pipeline_rejects_missing_folder(tmp_path: Path) -> None:
     assert pipeline.main(["--path", str(tmp_path / "nope")]) == 1

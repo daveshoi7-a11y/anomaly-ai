@@ -1,8 +1,5 @@
 """Run the whole analysis on one repository: metrics -> anomaly detection -> code index.
 
-In plain words: the "one button" that runs the three steps in order, the same
-way you would run them by hand. analyze.bat calls this.
-
 Writes to the configured ``data/`` directories, which the dashboard and the MCP
 server read.
 
@@ -10,7 +7,6 @@ Usage:
     python src/pipeline.py --path <repo_path> [--skip-index] [--config <yaml>]
 """
 
-# בעברית: "כפתור אחד" שמריץ את שלושת השלבים לפי הסדר.
 import argparse
 import logging
 import sys
@@ -37,7 +33,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-# נקודת הכניסה: מריץ מדידה -> זיהוי חריגות -> אינדקס
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Stops at the first failing step; returns its exit code."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -47,16 +42,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     config_args = ["--config", str(args.config)] if args.config else []
-    # רשימת השלבים: מדידה וזיהוי חריגות
     steps = [
         ("Measuring functions", extract_metrics.main, ["--path", str(args.path), *config_args]),
         ("Detecting anomalies", detect_anomalies.main, config_args),
     ]
-    # בניית האינדקס איטית, אפשר לדלג עליה
     if not args.skip_index:
         steps.append(("Building code index", build_rag.main, ["--source", str(args.path), *config_args]))
 
-    # מריצים כל שלב; אם אחד נכשל - עוצרים
     for i, (label, step, step_args) in enumerate(steps, start=1):
         logger.info("[%d/%d] %s...", i, len(steps), label)
         started = time.monotonic()

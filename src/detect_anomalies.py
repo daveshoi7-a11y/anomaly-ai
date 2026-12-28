@@ -1,11 +1,8 @@
 """ML anomaly detection on function-level code metrics.
 
-In plain words: every function has three numbers (how complex, how long, how
-much of it is comments). This module finds the functions whose numbers are
-unusual compared with the rest of the SAME codebase, and only flags the ones
-that are unusual in a bad way (too complex, too long, too few comments).
-No labelled "good/bad" examples are needed: the model learns what is normal
-from the codebase itself ("unsupervised" learning).
+Finds functions whose metrics are unusual compared with the rest of the same
+codebase, and flags only those that deviate in a risky direction (more complex,
+longer, fewer comments).
 
 Reads ``function_metrics.csv`` (from extract_metrics.py) and adds:
     - anomaly_score / is_outlier: Isolation Forest (higher score = more unusual)
@@ -20,7 +17,6 @@ Usage:
     python src/detect_anomalies.py [--input <csv>] [--output-dir <dir>]
 """
 
-# בעברית: כאן נמצא ה-ML - מוצא פונקציות שחריגות בכיוון "רע".
 import argparse
 import json
 import logging
@@ -44,7 +40,6 @@ from src.config import PROJECT_ROOT, load_config
 
 logger = logging.getLogger(__name__)
 
-# ברירות מחדל, למקרה שמשהו חסר ב-config.yaml
 DEFAULT_FEATURES: list[str] = ["complexity", "sloc", "comment_ratio"]
 DEFAULT_LOG_FEATURES: list[str] = ["complexity", "sloc"]
 # Which way a feature has to deviate to count as a code smell. Features not
@@ -54,7 +49,6 @@ DEFAULT_RISK_DIRECTIONS: dict[str, str] = {"complexity": "high", "sloc": "high",
 SILHOUETTE_SAMPLE: int = 5000  # silhouette is O(n^2); score a sample on large repos
 
 
-# כל הגדרות המודל במקום אחד (מגיעות מ-config.yaml)
 @dataclass
 class DetectionSettings:
     """Model hyperparameters (mirrors the ``anomaly_detection`` config section)."""
@@ -90,7 +84,6 @@ class DetectionSettings:
         )
 
 
-# התוצאה: טבלת הפונקציות עם הציונים + סיכום
 @dataclass
 class DetectionResult:
     """Annotated function table plus a JSON-serializable model summary."""
@@ -99,7 +92,6 @@ class DetectionResult:
     summary: dict[str, Any]
 
 
-# מוסיף עמודה מחושבת: מורכבות לכל שורת קוד
 def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
     """Return a copy of ``df`` with derived feature columns added."""
     out = df.copy()
@@ -107,21 +99,15 @@ def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-# מכין את המספרים למודל: לוג + נרמול לאותו קנה מידה
 def build_feature_matrix(df: pd.DataFrame, settings: DetectionSettings) -> np.ndarray:
     """Select features, log-transform the skewed ones, and standardize."""
     features = df[settings.features].astype(float).copy()
-    # Most functions are short, a few are huge. The log squashes that long tail so
-    # a 400-line function counts as "very long" rather than drowning out everything.
+    # Size and complexity are heavily right-skewed; log1p tames the tail.
     for col in settings.log_features:
         features[col] = np.log1p(features[col])
-    # Put every feature on the same scale: 0 = average, +1 = one standard deviation
-    # above average ("z-score"). Otherwise line counts (hundreds) would outweigh
-    # comment ratios (0 to 1) just because their numbers are bigger.
     return StandardScaler().fit_transform(features.to_numpy())
 
 
-# כמה כל מדד "גרוע" מהממוצע (חיובי = גרוע)
 def risk_deviation(
     X: np.ndarray, features: list[str], directions: dict[str, str]
 ) -> np.ndarray:
@@ -137,7 +123,6 @@ def risk_deviation(
     return np.where(signs == 0, np.abs(X), X * signs)
 
 
-# בוחר אוטומטית כמה קבוצות (k) ליצור ב-K-Means
 def choose_k(
     X: np.ndarray, k_min: int, k_max: int, random_state: int
 ) -> tuple[int, dict[int, float]]:
@@ -163,7 +148,6 @@ def choose_k(
     return max(scores, key=scores.__getitem__), scores
 
 
-# הלב של הפרויקט: 6 שלבי ה-ML
 def detect_anomalies(df: pd.DataFrame, settings: DetectionSettings) -> DetectionResult:
     """Run Isolation Forest, PCA and K-Means over function metrics.
 
@@ -179,8 +163,7 @@ def detect_anomalies(df: pd.DataFrame, settings: DetectionSettings) -> Detection
     Raises:
         ValueError: If fewer than two usable rows remain.
     """
-    # שלב 1: ניקוי הנתונים
-    # Step 1 - clean up: drop rows with missing numbers and tiny functions.
+    # Drop incomplete rows and tiny functions.
     data = add_derived_features(df)
     complete = data.dropna(subset=settings.features)
     usable = complete[complete["sloc"] >= settings.min_sloc].reset_index(drop=True)
@@ -189,15 +172,10 @@ def detect_anomalies(df: pd.DataFrame, settings: DetectionSettings) -> Detection
     if len(usable) < 2:
         raise ValueError(f"Need at least 2 functions with complete metrics, got {len(usable)}")
 
-    # שלב 2: הכנת המספרים למודל
-    # Step 2 - turn the table into a grid of comparable numbers (one row per function).
     X = build_feature_matrix(usable, settings)
 
-    # שלב 3: Isolation Forest - מציאת החריגים
-    # Step 3 - Isolation Forest: builds many random "decision trees" that keep
-    # splitting the functions into smaller groups. Unusual functions get separated
-    # from the crowd after only a few splits; normal ones need many. Fewer splits =
-    # higher anomaly_score. `contamination` is the share we expect to be unusual (5%).
+    # Isolation Forest: rare points are isolated in fewer random splits. scikit-learn
+    # returns lower scores for outliers, so negate: higher anomaly_score = more unusual.
     forest = IsolationForest(
         n_estimators=settings.n_estimators,
         contamination=settings.contamination,
@@ -206,9 +184,8 @@ def detect_anomalies(df: pd.DataFrame, settings: DetectionSettings) -> Detection
     usable["anomaly_score"] = -forest.score_samples(X)
     usable["is_outlier"] = forest.predict(X) == -1
 
-    # שלב 4: משאירים רק חריגים "רעים"
-    # Step 4 - keep only the bad kind of unusual: an outlier is flagged when at least
-    # one metric is min_risk_z standard deviations worse than average.
+    # Flag an outlier only if some metric is at least min_risk_z standard deviations
+    # worse than average.
     risk = risk_deviation(X, settings.features, settings.risk_directions)
     driver_idx = risk.argmax(axis=1)
     usable["risk_z"] = risk.max(axis=1).round(2)
@@ -216,19 +193,14 @@ def detect_anomalies(df: pd.DataFrame, settings: DetectionSettings) -> Detection
     usable["top_driver"] = [settings.features[i] for i in driver_idx]
     usable["top_driver_z"] = X[np.arange(len(X)), driver_idx].round(2)
 
-    # שלב 5: PCA - הקטנה ל-2 ממדים בשביל הגרף
-    # Step 5 - PCA: squeeze the three metrics into two coordinates (pc1, pc2) that
-    # keep as much of the differences as possible, so every function can be drawn
-    # as a dot on a flat map in the dashboard. Similar functions land close together.
+    # PCA: 2-D projection for the dashboard map.
     n_components = min(settings.pca_components, X.shape[1], len(X))
     pca = PCA(n_components=n_components, random_state=settings.random_state)
     projected = pca.fit_transform(X)
     for i in range(n_components):
         usable[f"pc{i + 1}"] = projected[:, i]
 
-    # שלב 6: K-Means - חלוקה לקבוצות דומות
-    # Step 6 - K-Means: sort functions into k groups of similar profiles
-    # (e.g. "small and simple", "big and branchy"), with k chosen automatically.
+    # K-Means: group functions with similar metric profiles.
     k, silhouettes = choose_k(X, settings.k_min, settings.k_max, settings.random_state)
     if k == 1:
         usable["cluster"] = 0
@@ -239,7 +211,6 @@ def detect_anomalies(df: pd.DataFrame, settings: DetectionSettings) -> Detection
 
     usable = usable.sort_values("anomaly_score", ascending=False).reset_index(drop=True)
 
-    # סיכום לכל קבוצה: גודל, אחוז חריגים וערכים טיפוסיים
     cluster_profiles = (
         usable.groupby("cluster")
         .agg(
@@ -251,7 +222,6 @@ def detect_anomalies(df: pd.DataFrame, settings: DetectionSettings) -> Detection
         .reset_index()
         .to_dict(orient="records")
     )
-    # סיכום כללי שיישמר ל-anomaly_summary.json
     summary: dict[str, Any] = {
         "n_functions": len(usable),
         "n_dropped_incomplete": n_dropped,
@@ -299,7 +269,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-# נקודת הכניסה: קורא מדידות, מריץ ML ושומר תוצאות
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Returns a process exit code."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")

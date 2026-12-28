@@ -1,13 +1,6 @@
 """FastMCP server exposing anomaly results and code search to AI agents.
 
-In plain words: MCP (Model Context Protocol) is a standard way to give an AI
-assistant "tools" it can call. This file is like a phone line into the project:
-each function marked @mcp.tool is a number Claude can call (e.g. "list the worst
-functions", "show me this function's code"). Claude reads each tool's description
-to decide which one to use, so those descriptions are written for the AI.
-The tools only read data; they can't change your code.
-
-Tools are thin wrappers over :mod:`src.analysis_store` (ML results) and
+Tools are read-only, thin wrappers over :mod:`src.analysis_store` (ML results) and
 :mod:`src.rag_retrieval` (vector search). Data is loaded lazily, so the server
 starts even before the pipeline has run; tools then return an error telling the
 agent which command builds the missing data. Anomaly results are reloaded
@@ -18,7 +11,6 @@ Usage:
     python src/mcp_server.py --transport http --port 8000
 """
 
-# בעברית: "קו טלפון" שדרכו Claude שואל על תוצאות הניתוח.
 import argparse
 import logging
 import sys
@@ -48,7 +40,6 @@ from src.rag_retrieval import CodeSearcher, VectorStoreUnavailableError
 
 logger = logging.getLogger(__name__)
 
-# הסבר כללי ל-Claude: מה יש כאן ובאיזה סדר להשתמש בכלים
 SERVER_INSTRUCTIONS: str = """\
 Code anomaly analysis for one Python repository. Functions were measured
 (cyclomatic complexity, source lines, comment ratio) and scored with an
@@ -63,15 +54,12 @@ Suggested workflow:
 Use search_code / find_function to locate code by meaning or by name, and
 find_similar_functions to compare a function with its look-alikes.
 """
-# מסמן שהכלים רק קוראים ולא משנים כלום
 READ_ONLY: dict[str, bool] = {"readOnlyHint": True, "idempotentHint": True}
 
-# תיאור משותף לפרמטרים "קובץ" ו"שורה"
 FileArg = Annotated[str, Field(description="Repository-relative path, e.g. 'utils/validation.py'.")]
 LinenoArg = Annotated[int, Field(description="Line number of the function's `def` statement.", ge=1)]
 
 
-# טוען נתונים רק כשצריך, ומשתף אותם בין כל הכלים
 class ServerContext:
     """Lazily loaded data sources shared by all tools."""
 
@@ -105,7 +93,6 @@ class ServerContext:
             context_settings=ContextSettings.from_config(config),
         )
 
-    # תוצאות ה-ML (נטענות מחדש אם הקבצים השתנו)
     def analysis(self) -> AnalysisStore:
         """Anomaly results, reloaded when the files change. Raises ToolError if missing."""
         mtime = AnalysisStore.results_mtime(self.processed_dir)
@@ -117,14 +104,12 @@ class ServerContext:
             self._analysis_mtime = mtime
         return self._analysis
 
-    # כמו analysis, אבל מחזיר None במקום שגיאה
     def analysis_or_none(self) -> AnalysisStore | None:
         try:
             return self.analysis()
         except ToolError:
             return None
 
-    # אינדקס החיפוש (נטען רק בפעם הראשונה)
     def searcher(self) -> CodeSearcher:
         """Vector store searcher. Raises ToolError if the index is missing or broken."""
         if self._searcher is None:
@@ -137,13 +122,11 @@ class ServerContext:
         return self._searcher
 
 
-# יוצר את השרת ומגדיר את כל הכלים
 def build_server(ctx: ServerContext) -> FastMCP:
     """Create the FastMCP app with all tools and prompts bound to ``ctx``."""
     mcp = FastMCP("code-anomaly-analysis", instructions=SERVER_INSTRUCTIONS)
     limits = ctx.context_settings  # tool defaults below come from config.yaml
 
-    # כלי: תמונה כללית של הניתוח
     @mcp.tool(annotations=READ_ONLY)
     def get_analysis_overview(
         top_files: Annotated[int, Field(description="How many hotspot files to list.", ge=1, le=50)] = 10,
@@ -154,7 +137,6 @@ def build_server(ctx: ServerContext) -> FastMCP:
         Call this first to understand the codebase before drilling in."""
         return ctx.analysis().overview(top_files)
 
-    # כלי: רשימת הפונקציות החריגות
     @mcp.tool(annotations=READ_ONLY)
     def list_anomalies(
         limit: Annotated[int, Field(description="Maximum results.", ge=1, le=100)] = 10,
@@ -170,7 +152,6 @@ def build_server(ctx: ServerContext) -> FastMCP:
         typical), top_driver_z (its z-score) and risk_z (how far it is in the bad direction)."""
         return ctx.analysis().top_anomalies(limit, file, top_driver)
 
-    # כלי: חיפוש פונקציה לפי שם
     @mcp.tool(annotations=READ_ONLY)
     def find_function(
         name: Annotated[str, Field(description="Function name ('fit') or Class.method ('Ridge.fit').")],
@@ -181,7 +162,6 @@ def build_server(ctx: ServerContext) -> FastMCP:
         Functions shorter than the analysis' min_sloc are not scored and won't appear."""
         return ctx.analysis().find(name, file)
 
-    # כלי: כל הפרטים על פונקציה אחת
     @mcp.tool(annotations=READ_ONLY)
     def get_function_details(
         file: FileArg,
@@ -200,7 +180,6 @@ def build_server(ctx: ServerContext) -> FastMCP:
         except FunctionNotFoundError as e:
             raise ToolError(str(e)) from e
 
-    # כלי: חיפוש קוד לפי משמעות
     @mcp.tool(annotations=READ_ONLY)
     def search_code(
         query: Annotated[str, Field(description="What the code does, in plain words or as a code snippet.")],
@@ -216,7 +195,6 @@ def build_server(ctx: ServerContext) -> FastMCP:
         analysis = ctx.analysis_or_none()
         return [hit_dict(h, analysis, 80 if include_source else None) for h in hits]
 
-    # כלי: פונקציות דומות
     @mcp.tool(annotations=READ_ONLY)
     def find_similar_functions(
         file: FileArg,
@@ -235,7 +213,6 @@ def build_server(ctx: ServerContext) -> FastMCP:
             ctx.analysis_or_none(), ctx.searcher(), file, lineno, k, only_non_anomalous, exclude_tests
         )
 
-    # כלי: כל מה שצריך כדי להמליץ על שיפור
     @mcp.tool(annotations=READ_ONLY)
     def get_refactoring_context(
         file: FileArg,
@@ -256,7 +233,6 @@ def build_server(ctx: ServerContext) -> FastMCP:
         except FunctionNotFoundError as e:
             raise ToolError(str(e)) from e
 
-    # תבנית שאלה מוכנה: המלצה לפונקציה אחת
     @mcp.prompt
     def refactor_function(file: str, lineno: int) -> str:
         """Ask for a refactoring plan for one function."""
@@ -273,7 +249,6 @@ def build_server(ctx: ServerContext) -> FastMCP:
             "changes, callers to update, tests to add)."
         )
 
-    # תבנית שאלה מוכנה: סקירה של הפונקציות הגרועות
     @mcp.prompt
     def review_hotspots(limit: int = 5) -> str:
         """Ask for a prioritized refactoring review of the worst functions."""
@@ -300,7 +275,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-# נקודת הכניסה: מפעיל את השרת
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Logs go to stderr; stdout carries the stdio protocol."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s", stream=sys.stderr)
