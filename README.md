@@ -32,6 +32,20 @@ The highest-ranked functions:
 | `_lars_path_solver` | `linear_model/_least_angle.py` | 70 | 274 |
 | `_ridge_regression` | `linear_model/_ridge.py` | 42 | 183 |
 
+### Example recommendation
+
+From Claude's review of `_ridge_regression`:
+
+> Cyclomatic complexity is **42** and SLOC is **183**. Both sit at the **99.6th percentile** of
+> the repository, and both are roughly 4–5× the cluster medians (9 and 40). [...]
+>
+> **`_solve_sag(...)`**: Move the `max_squared_sum` precompute, the three preallocations, the
+> per-target loop, and the scalar-unwrapping of `intercept`. This follows `_solve_sparse_cg`:
+> preallocate a `coefs` array and fill it column by column inside a dedicated `_solve_*` function.
+
+The [full, unedited output](docs/example-recommendation.md) covers seven extractions, expected
+complexity, risks and tests.
+
 <details>
 <summary>More screenshots</summary>
 
@@ -214,7 +228,7 @@ src/
   recommender.py        Claude refactoring recommendations
   mcp_server.py         FastMCP server
   embeddings.py, config.py
-docs/images/            Screenshots
+docs/                   Screenshots and an example recommendation
 tests/                  pytest suite
 PROGRESS.md             Development log
 ```
