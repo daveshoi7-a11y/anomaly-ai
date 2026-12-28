@@ -1,0 +1,49 @@
+# Central configuration, read by every module through src/config.py.
+
+paths:
+  raw_data: data/raw
+  processed_data: data/processed
+  vector_store: data/vector_store
+
+feature_extraction:
+  include_extensions: [".py"]
+  exclude_dirs: ["venv", ".venv", "__pycache__", ".git", "node_modules"]
+  # Skip test code (tests/ or test/ dirs, test_*.py, *_test.py) in metrics and the
+  # RAG index, so the analysis focuses on code the project actually ships.
+  exclude_tests: true
+
+anomaly_detection:
+  random_state: 42
+  # Columns of function_metrics.csv used as model features. complexity_density
+  # (complexity per source line) is also available but is left out: on tiny
+  # functions it is noisy and pushed 1-line stubs to the top of the ranking.
+  features: [complexity, sloc, comment_ratio]
+  log_features: [complexity, sloc]  # log1p before scaling (heavy right tails)
+  min_sloc: 5                       # skip trivial functions (stubs, one-liners)
+  # Only flag outliers that deviate in a risky direction (bigger, more complex,
+  # fewer comments) by at least min_risk_z standard deviations. Small or heavily
+  # commented functions can be rare but are not refactoring targets.
+  risk_directions: {complexity: high, sloc: high, comment_ratio: low}
+  min_risk_z: 1.0
+  contamination: 0.05               # expected share of anomalous functions
+  n_estimators: 200
+  pca_components: 2
+  kmeans_k_range: [2, 8]            # k chosen by best silhouette score in this range
+
+rag:
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  collection: code_chunks
+  batch_size: 64     # texts per embedding batch
+
+refactoring_context: # how much code Claude sees per function (dashboard + MCP)
+  # Safety net, not a budget: high enough that real functions arrive whole, so
+  # long functions (the main refactoring targets) aren't cut off. Only absurd
+  # cases (e.g. generated code) get truncated, and Claude is told when that happens.
+  source_max_lines: 1000
+  n_examples: 3          # similar healthy functions sent as in-repo examples
+  example_max_lines: 60  # examples only show style, so short excerpts are enough
+
+recommender:         # AI refactoring advice in the dashboard (needs ANTHROPIC_API_KEY)
+  model: claude-opus-5-5
+  effort: high       # low | medium | high | xhigh | max
+  max_tokens: 16000
